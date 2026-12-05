@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>QuickNotes</title>
+
+  <!-- iPhone ホーム画面アプリ化（PWA / Safari 全画面表示）設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="QuickNotes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#F2F2F7" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    :root {
+      --ios-bg: #F2F2F7;
+      --ios-yellow: #EAB308;
+      --ios-yellow-dark: #CA8A04;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: var(--ios-bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+
+    .app-shell {
+      height: 100%;
+      height: 100dvh;
+    }
+
+    .pt-safe {
+      padding-top: max(12px, var(--safe-top));
+    }
+
+    .pb-safe {
+      padding-bottom: max(12px, var(--safe-bottom));
+    }
+
+    /* iOS Safari 自動ズーム防止のため 16px 以上を維持 */
+    textarea, input {
+      font-size: 16px;
+    }
+
+    /* スムーズなスクロール */
+    .scroll-smooth-ios {
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* 音声再生インジケーターアニメーション */
+    @keyframes eqBar {
+      0%, 100% { height: 4px; }
+      50% { height: 16px; }
+    }
+    .eq-bar-1 { animation: eqBar 0.7s ease-in-out infinite; }
+    .eq-bar-2 { animation: eqBar 0.7s ease-in-out 0.15s infinite; }
+    .eq-bar-3 { animation: eqBar 0.7s ease-in-out 0.3s infinite; }
+  </style>
+</head>
+<body class="text-gray-900 select-none">
+
+  <!-- メインコンテナ -->
+  <div id="app" class="app-shell flex w-full bg-white overflow-hidden">
+
+    <!-- 左側：メモ一覧（iPhoneではメモ未選択時に全画面表示） -->
+    <aside id="list-view" class="w-full md:w-80 lg:w-96 flex-shrink-0 border-r border-gray-200/80 bg-[#F2F2F7] flex flex-col h-full">
+      <!-- ヘッダー -->
+      <header class="pt-safe px-4 pb-3 bg-[#F2F2F7]/95 backdrop-blur-md sticky top-0 z-10">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-gray-900">QuickNotes</h1>
+            <div class="flex items-center space-x-1.5 mt-0.5">
+              <span id="cloud-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <p id="cloud-status-label" class="text-[11px] font-medium text-gray-500">端末内に自動保存</p>
+            </div>
+          </div>
+          <div class="flex items-center space-x-1">
+            <!-- 設定ボタン -->
+            <button id="btn-open-settings" type="button" class="p-2.5 text-gray-500 hover:text-gray-800 active:scale-95 rounded-full hover:bg-black/5 transition" title="設定（クラウド連携・AI音声）">
+              <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+            <!-- 新規メモボタン -->
+            <button id="btn-new-note-header" type="button" class="p-2.5 text-yellow-600 hover:text-yellow-700 active:scale-95 rounded-full hover:bg-yellow-500/10 transition" title="新規メモ作成">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 検索バー（iPhoneメモ風） -->
+        <div class="relative">
+          <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="search-input" type="search" placeholder="メモを検索" class="w-full pl-9 pr-3 py-2 bg-black/[0.06] rounded-xl text-sm text-gray-800 placeholder-gray-400 outline-none focus:bg-white focus:ring-2 focus:ring-yellow-400/60 transition" />
+        </div>
+      </header>
+
+      <!-- メモリスト本体 -->
+      <div id="notes-list-container" class="flex-1 overflow-y-auto scroll-smooth-ios px-3 pb-4 space-y-2">
+        <!-- JSで描画 -->
+      </div>
+
+      <!-- フッター（iPhoneメモ風カウントバー） -->
+      <footer class="pb-safe px-5 pt-2.5 bg-[#F2F2F7]/95 border-t border-gray-200/80 flex items-center justify-between text-xs text-gray-500">
+        <span id="notes-count-label">0件のメモ</span>
+        <button id="btn-new-note-footer" type="button" class="text-yellow-600 font-semibold flex items-center space-x-1 active:opacity-60">
+          <span>＋ 新規作成</span>
+        </button>
+      </footer>
+    </aside>
+
+    <!-- 右側：エディタ画面 -->
+    <main id="editor-view" class="hidden md:flex flex-1 h-full flex-col bg-white relative">
+      <!-- 未選択時（PC表示のみ） -->
+      <div id="editor-empty-state" class="flex-1 flex flex-col items-center justify-center text-gray-400 space-y-4 p-6 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-yellow-50 flex items-center justify-center text-yellow-500">
+          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+        </div>
+        <p class="text-sm">メモを選択するか、新しく作成してください</p>
+        <button id="btn-new-note-empty" type="button" class="px-5 py-2.5 bg-yellow-500 hover:bg-yellow-600 text-white text-sm font-semibold rounded-full shadow-sm active:scale-95 transition">
+          新規メモを作成
+        </button>
+      </div>
+
+      <!-- エディタ本体（メモ選択時） -->
+      <div id="editor-active-state" class="hidden flex-1 flex flex-col h-full">
+        <!-- エディタ上部バー -->
+        <header class="pt-safe px-3 md:px-5 pb-2.5 border-b border-gray-100 bg-white/95 backdrop-blur-md flex items-center justify-between gap-2 relative z-20">
+          <!-- 戻るボタン（モバイル用） -->
+          <button id="btn-back-list" type="button" class="md:hidden flex items-center text-yellow-600 font-medium py-1.5 pr-2 -ml-1 active:opacity-60">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            <span class="text-base">メモ</span>
+          </button>
+
+          <!-- 保存状態（PC用） -->
+          <div id="save-status-text" class="hidden md:block text-xs text-gray-400 truncate">
+            自動保存済み
+          </div>
+
+          <!-- アクションボタン群 -->
+          <div class="flex items-center space-x-1 sm:space-x-1.5">
+            <!-- 音声入力ボタン -->
+            <button id="btn-voice-input" type="button" class="flex items-center space-x-1 px-2.5 py-2 rounded-full text-gray-600 hover:bg-gray-100 active:scale-95 transition" title="音声入力">
+              <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+              <span id="voice-input-label" class="text-xs font-medium hidden sm:inline">音声入力</span>
+            </button>
+
+            <!-- 女性ボイス読み上げグループ -->
+            <div class="relative flex items-center bg-gray-100/90 rounded-full p-0.5 border border-gray-200/70">
+              <button id="btn-tts-play" type="button" class="flex items-center space-x-1 px-2.5 py-1.5 rounded-full text-gray-700 hover:bg-white active:scale-95 transition" title="女性の声で読み上げ">
+                <span id="tts-icon-slot">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                  </svg>
+                </span>
+                <span id="tts-btn-label" class="text-xs font-medium hidden sm:inline">読み上げ</span>
+              </button>
+              <button id="btn-voice-menu" type="button" class="px-2 py-1.5 text-[11px] font-semibold text-gray-500 hover:text-gray-800 rounded-full transition" title="声のスタイル選択">
+                <span id="current-voice-label">爽やか</span> ▾
+              </button>
+
+              <!-- 声スタイル選択メニュー -->
+              <div id="voice-dropdown" class="hidden absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 py-1.5 z-30">
+                <div class="px-3.5 py-1.5 text-[11px] font-semibold text-gray-400 border-b border-gray-100">
+                  女性の声のスタイル
+                </div>
+                <div id="voice-options-list"></div>
+              </div>
+            </div>
+
+            <!-- ワンタップコピーボタン -->
+            <button id="btn-copy-note" type="button" class="flex items-center space-x-1 px-2.5 py-2 rounded-full text-yellow-700 bg-yellow-50 hover:bg-yellow-100 active:scale-95 transition font-medium" title="全文コピー">
+              <span id="copy-icon-slot">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+              </span>
+              <span id="copy-btn-label" class="text-xs hidden sm:inline">コピー</span>
+            </button>
+
+            <!-- 削除ボタン -->
+            <button id="btn-delete-note" type="button" class="p-2 text-gray-400 hover:text-red-500 active:scale-95 rounded-full hover:bg-red-50 transition" title="削除">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- 音声入力中バナー -->
+        <div id="listening-banner" class="hidden px-4 py-2.5 bg-red-50 border-b border-red-100 flex items-center justify-between text-xs sm:text-sm text-red-700">
+          <div class="flex items-center space-x-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping flex-shrink-0"></span>
+            <span class="font-semibold flex-shrink-0">聞き取り中:</span>
+            <span id="interim-text" class="truncate text-red-600/90">お話しください...</span>
+          </div>
+          <button id="btn-stop-listening" type="button" class="ml-3 px-2.5 py-1 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-xs font-semibold flex-shrink-0">
+            終了
+          </button>
+        </div>
+
+        <!-- 読み上げ中バナー -->
+        <div id="playing-banner" class="hidden px-4 py-2 bg-yellow-50 border-b border-yellow-100 flex items-center justify-between text-xs sm:text-sm text-yellow-900">
+          <div class="flex items-center space-x-2.5">
+            <span class="inline-flex space-x-0.5 items-end h-4">
+              <span class="w-1 bg-yellow-500 rounded-full eq-bar-1"></span>
+              <span class="w-1 bg-yellow-500 rounded-full eq-bar-2"></span>
+              <span class="w-1 bg-yellow-500 rounded-full eq-bar-3"></span>
+            </span>
+            <span id="playing-banner-text" class="font-medium">女性の声で読み上げ中...</span>
+          </div>
+          <button id="btn-stop-playing" type="button" class="px-2.5 py-1 bg-yellow-200/80 hover:bg-yellow-200 text-yellow-900 rounded-lg text-xs font-semibold">
+            停止
+          </button>
+        </div>
+
+        <!-- 日時・保存ステータス（モバイル用サブバー） -->
+        <div class="px-5 pt-3 pb-1 flex items-center justify-between text-[11px] text-gray-400">
+          <span id="editor-timestamp"></span>
+          <span id="mobile-save-status" class="md:hidden">自動保存済み</span>
+        </div>
+
+        <!-- メモ入力テキストエリア -->
+        <textarea
+          id="note-textarea"
+          placeholder="ちょっとしたうんちくやアイデアを入力...&#10;（1行目がタイトルになります）"
+          class="flex-1 w-full px-5 pb-safe pt-2 text-[17px] leading-relaxed text-gray-800 placeholder-gray-300 bg-transparent border-none outline-none resize-none select-text scroll-smooth-ios"
+        ></textarea>
+      </div>
+    </main>
+  </div>
+
+  <!-- 設定モーダル（Google Cloud 連携 & Gemini AI 音声設定） -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#F2F2F7] w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden">
+      <!-- モーダルヘッダー -->
+      <div class="px-5 py-4 bg-white border-b border-gray-200/80 flex items-center justify-between">
+        <h2 class="text-lg font-bold text-gray-900">QuickNotes 設定</h2>
+        <button id="btn-close-settings" type="button" class="text-sm font-semibold text-yellow-600 px-2 py-1 active:opacity-60">
+          閉じる
+        </button>
+      </div>
+
+      <!-- モーダル内容 -->
+      <div class="p-4 sm:p-5 overflow-y-auto scroll-smooth-ios space-y-5 pb-safe">
+
+        <!-- iPhone ホーム画面追加ヒント -->
+        <section class="bg-yellow-50 border border-yellow-200/80 rounded-2xl p-4 text-xs text-yellow-900 leading-relaxed">
+          <div class="font-bold text-sm mb-1">📱 iPhone アプリとして使うには</div>
+          Safari の画面下にある <strong>共有ボタン（□に↑）</strong> をタップし、<strong>「ホーム画面に追加」</strong> を選ぶと、アイコンから全画面のアプリとして起動できます。
+        </section>
+
+        <!-- 1. Google Cloud (Firebase) 自動保存設定 -->
+        <section class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-sm text-gray-900">☁️ Google Cloud（Firebase）自動保存</h3>
+            <span id="settings-cloud-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 font-medium">未連携</span>
+          </div>
+          <p class="text-xs text-gray-500 leading-relaxed">
+            Firebase の設定コード（<code>firebaseConfig</code>）を貼り付けると、Google Cloud（Firestore）へリアルタイム自動保存されます。未設定でも端末内に自動で保存されます。
+          </p>
+
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Firebase 設定コード（JSON または JS そのまま貼付OK）</label>
+            <textarea id="input-firebase-config" rows="4" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "..."}' class="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono text-gray-800 outline-none focus:ring-2 focus:ring-yellow-400 select-text"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">同期用あいことば（任意・iPhoneとPCで共有したい場合）</label>
+            <input id="input-sync-key" type="text" placeholder="例: my-secret-notes-2026（空欄ならこの端末専用）" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 outline-none focus:ring-2 focus:ring-yellow-400 select-text" />
+          </div>
+        </section>
+
+        <!-- 2. Gemini AI オリジナル女性ボイス設定 -->
+        <section class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-sm text-gray-900">🎙️ Gemini AI オリジナル女性の声</h3>
+            <span id="settings-tts-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">iPhone標準音声</span>
+          </div>
+          <p class="text-xs text-gray-500 leading-relaxed">
+            未設定でも iPhone の自然な日本語女性ボイスで読み上げます。Google AI Studio で取得した <strong>Gemini APIキー</strong> を入力すると、Gemini の 4 タイプのオリジナル女性ボイスが有効になります。
+          </p>
+
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Gemini API キー（任意）</label>
+            <input id="input-gemini-key" type="password" placeholder="AIzaSy..." class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono text-gray-800 outline-none focus:ring-2 focus:ring-yellow-400 select-text" />
+          </div>
+        </section>
+
+        <!-- 保存＆リセットボタン -->
+        <div class="flex items-center space-x-2.5 pt-1">
+          <button id="btn-save-settings" type="button" class="flex-1 py-3 bg-yellow-500 hover:bg-yellow-600 active:scale-[0.99] text-white font-bold text-sm rounded-2xl shadow-sm transition">
+            設定を保存して適用
+          </button>
+          <button id="btn-clear-settings" type="button" class="px-4 py-3 bg-white border border-gray-200 text-gray-600 hover:text-red-600 text-xs font-semibold rounded-2xl transition">
+            初期化
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="hidden fixed bottom-8 left-1/2 -translate-x-1/2 z-[60] bg-gray-900/90 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-lg backdrop-blur-md whitespace-nowrap transition-opacity">
+  </div>
+
+  <!-- iOS Safari 音声アンロック用の再生要素 -->
+  <audio id="tts-audio-player" playsinline preload="auto"></audio>
+
+  <script type="module">
+    // =========================================================================
+    // 1. iPhone ホーム画面アイコン & PWA マニフェスト動的生成
+    // =========================================================================
+    (function setupAppleIconsAndManifest() {
+      try {
+        const size = 180;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        // 背景（白）
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, size, size);
+
+        // 上部イエローヘッダー（Apple メモ風）
+        const grad = ctx.createLinearGradient(0, 0, 0, 56);
+        grad.addColorStop(0, '#FACC15');
+        grad.addColorStop(1, '#EAB308');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, 54);
+
+        // 点線ボーダー
+        ctx.strokeStyle = '#E5E7EB';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(14, 66);
+        ctx.lineTo(size - 14, 66);
+        ctx.stroke();
+
+        // メモの横罫線
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#F3F4F6';
+        ctx.lineWidth = 3;
+        [96, 124, 152].forEach((y) => {
+          ctx.beginPath();
+          ctx.moveTo(24, y);
+          ctx.lineTo(size - 24, y);
+          ctx.stroke();
+        });
+
+        // タイトルテキスト
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('QuickNotes', size / 2, 28);
+
+        // ペンアクセント
+        ctx.fillStyle = '#EAB308';
+        ctx.beginPath();
+        ctx.arc(138, 134, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 24px -apple-system, sans-serif';
+        ctx.fillText('✎', 138, 136);
+
+        const iconUrl = canvas.toDataURL('image/png');
+
+        const appleIcon = document.createElement('link');
+        appleIcon.rel = 'apple-touch-icon';
+        appleIcon.sizes = '180x180';
+        appleIcon.href = iconUrl;
+        document.head.appendChild(appleIcon);
+
+        const favicon = document.createElement('link');
+        favicon.rel = 'icon';
+        favicon.type = 'image/png';
+        favicon.href = iconUrl;
+        document.head.appendChild(favicon);
+
+        const manifest = {
+          name: 'QuickNotes',
+          short_name: 'QuickNotes',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F2F2F7',
+          theme_color: '#F2F2F7',
+          icons: [{ src: iconUrl, sizes: '180x180', type: 'image/png' }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+      } catch (e) {
+        console.warn('Icon generation skipped:', e);
+      }
+    })();
+
+    // =========================================================================
+    // 2. 定数・音声プリセット・状態管理
+    // =========================================================================
+    const STORAGE_KEYS = {
+      NOTES: 'quicknotes_local_notes_v1',
+      SETTINGS: 'quicknotes_settings_v1'
+    };
+
+    const VOICE_PRESETS = [
+      {
+        id: 'Aoede',
+        label: '爽やか',
+        description: '軽やかで自然な女性の声',
+        promptPrefix: '自然な日本語の爽やかな女性の声で、聞き取りやすく滑らかに読み上げてください:\n',
+        nativeRate: 1.04,
+        nativePitch: 1.08
+      },
+      {
+        id: 'Vindemiatrix',
+        label: '優しい',
+        description: '穏やかで落ち着いた女性の声',
+        promptPrefix: '優しく穏やかな日本語の女性の声で、丁寧に心を込めて読み上げてください:\n',
+        nativeRate: 0.94,
+        nativePitch: 1.0
+      },
+      {
+        id: 'Leda',
+        label: '明るい',
+        description: '若々しく親しみやすい女性の声',
+        promptPrefix: '明るく親しみやすい日本語の女性の声で、軽快に読み上げてください:\n',
+        nativeRate: 1.1,
+        nativePitch: 1.16
+      },
+      {
+        id: 'Kore',
+        label: 'はっきり',
+        description: 'クリアで知的な女性の声',
+        promptPrefix: 'はっきりとしたクリアな日本語の女性アナウンサーのような声で、明瞭に読み上げてください:\n',
+        nativeRate: 1.0,
+        nativePitch: 0.98
+      }
+    ];
+
+    // 極小の無音WAV（iOS Safari の自動再生制限をユーザー操作内で解除するため）
+    const SILENT_WAV_DATA_URI =
+      'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+    let state = {
+      notes: [],
+      activeNoteId: null,
+      searchQuery: '',
+      selectedVoiceId: 'Aoede',
+      isListening: false,
+      isGeneratingAudio: false,
+      isPlayingAudio: false,
+      settings: {
+        firebaseConfigRaw: '',
+        syncKey: '',
+        geminiApiKey: ''
+      },
+      cloudConnected: false
+    };
+
+    // Firebase ランタイム参照
+    let fbModules = null;
+    let fbDb = null;
+    let fbUserId = null;
+    let fbUnsubscribe = null;
+
+    // タイマー・音声参照
+    let saveTimeout = null;
+    let toastTimeout = null;
+    let recognition = null;
+    let currentAudioBlobUrl = null;
+
+    // =========================================================================
+    // 3. DOM 要素取得
+    // =========================================================================
+    const el = {
+      listView: document.getElementById('list-view'),
+      editorView: document.getElementById('editor-view'),
+      editorEmpty: document.getElementById('editor-empty-state'),
+      editorActive: document.getElementById('editor-active-state'),
+      notesList: document.getElementById('notes-list-container'),
+      notesCount: document.getElementById('notes-count-label'),
+      searchInput: document.getElementById('search-input'),
+      textarea: document.getElementById('note-textarea'),
+      editorTimestamp: document.getElementById('editor-timestamp'),
+      saveStatus: document.getElementById('save-status-text'),
+      mobileSaveStatus: document.getElementById('mobile-save-status'),
+      cloudDot: document.getElementById('cloud-dot'),
+      cloudStatusLabel: document.getElementById('cloud-status-label'),
+
+      btnNewHeader: document.getElementById('btn-new-note-header'),
+      btnNewFooter: document.getElementById('btn-new-note-footer'),
+      btnNewEmpty: document.getElementById('btn-new-note-empty'),
+      btnBackList: document.getElementById('btn-back-list'),
+      btnCopy: document.getElementById('btn-copy-note'),
+      copyIconSlot: document.getElementById('copy-icon-slot'),
+      copyBtnLabel: document.getElementById('copy-btn-label'),
+      btnDelete: document.getElementById('btn-delete-note'),
+
+      btnVoiceInput: document.getElementById('btn-voice-input'),
+      voiceInputLabel: document.getElementById('voice-input-label'),
+      listeningBanner: document.getElementById('listening-banner'),
+      interimText: document.getElementById('interim-text'),
+      btnStopListening: document.getElementById('btn-stop-listening'),
+
+      btnTtsPlay: document.getElementById('btn-tts-play'),
+      ttsIconSlot: document.getElementById('tts-icon-slot'),
+      ttsBtnLabel: document.getElementById('tts-btn-label'),
+      btnVoiceMenu: document.getElementById('btn-voice-menu'),
+      currentVoiceLabel: document.getElementById('current-voice-label'),
+      voiceDropdown: document.getElementById('voice-dropdown'),
+      voiceOptionsList: document.getElementById('voice-options-list'),
+      playingBanner: document.getElementById('playing-banner'),
+      playingBannerText: document.getElementById('playing-banner-text'),
+      btnStopPlaying: document.getElementById('btn-stop-playing'),
+      audioPlayer: document.getElementById('tts-audio-player'),
+
+      btnOpenSettings: document.getElementById('btn-open-settings'),
+      btnCloseSettings: document.getElementById('btn-close-settings'),
+      settingsModal: document.getElementById('settings-modal'),
+      inputFirebaseConfig: document.getElementById('input-firebase-config'),
+      inputSyncKey: document.getElementById('input-sync-key'),
+      inputGeminiKey: document.getElementById('input-gemini-key'),
+      settingsCloudBadge: document.getElementById('settings-cloud-badge'),
+      settingsTtsBadge: document.getElementById('settings-tts-badge'),
+      btnSaveSettings: document.getElementById('btn-save-settings'),
+      btnClearSettings: document.getElementById('btn-clear-settings'),
+
+      toast: document.getElementById('toast')
+    };
+
+    // =========================================================================
+    // 4. ユーティリティ関数
+    // =========================================================================
+    function generateId() {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+      return `note-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        el.toast.classList.add('hidden');
+      }, 2800);
+    }
+
+    function formatTime(timestamp) {
+      if (!timestamp) return '';
+      const date = new Date(timestamp);
+      const now = new Date();
+      const diffDays = Math.floor((now - date) / 86400000);
+      if (diffDays === 0 && date.getDate() === now.getDate()) {
+        return date.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+      }
+      if (diffDays === 1 || (diffDays === 0 && date.getDate() !== now.getDate())) {
+        return '昨日';
+      }
+      if (diffDays < 7) {
+        return ['日', '月', '火', '水', '木', '金', '土'][date.getDay()] + '曜日';
+      }
+      return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+    }
+
+    function formatFullDate(timestamp) {
+      if (!timestamp) return '';
+      const d = new Date(timestamp);
+      return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}`;
+    }
+
+    function getNotePreview(text) {
+      if (!text || !text.trim()) {
+        return { title: '新規メモ', snippet: '追加テキストなし' };
+      }
+      const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+      return {
+        title: lines[0] || '新規メモ',
+        snippet: lines[1] || '追加テキストなし'
+      };
+    }
+
+    // Firebase 設定文字列（JSONでもJSコピーでも柔軟にパース）
+    function parseFirebaseConfig(raw) {
+      if (!raw || !raw.trim()) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+      } catch (_) {}
+
+      const keys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
+      const extracted = {};
+      for (const k of keys) {
+        const match = raw.match(new RegExp(`["']?${k}["']?\\s*:\\s*["']([^"']+)["']`));
+        if (match) extracted[k] = match[1];
+      }
+      if (extracted.apiKey && extracted.projectId) return extracted;
+      return null;
+    }
+
+    // =========================================================================
+    // 5. ローカル保存 & Google Cloud (Firebase Firestore) 同期
+    // =========================================================================
+    function loadLocalData() {
+      try {
+        const savedNotes = localStorage.getItem(STORAGE_KEYS.NOTES);
+        if (savedNotes) {
+          state.notes = JSON.parse(savedNotes);
+          state.notes.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        }
+        const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+        if (savedSettings) {
+          state.settings = { ...state.settings, ...JSON.parse(savedSettings) };
+        }
+      } catch (e) {
+        console.error('Local storage load error:', e);
+      }
+    }
+
+    function persistLocalNotes() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(state.notes));
+      } catch (e) {
+        console.error('Local storage save error:', e);
+      }
+    }
+
+    function updateStatusIndicators() {
+      if (state.cloudConnected) {
+        el.cloudDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        el.cloudStatusLabel.textContent = 'Google Cloud 自動同期オン';
+        el.settingsCloudBadge.textContent = 'Google Cloud 連携中';
+        el.settingsCloudBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold';
+      } else {
+        el.cloudDot.className = 'w-2 h-2 rounded-full bg-yellow-500';
+        el.cloudStatusLabel.textContent = '端末内に自動保存（⚙️でクラウド連携）';
+        el.settingsCloudBadge.textContent = '未連携（端末保存）';
+        el.settingsCloudBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 font-medium';
+      }
+
+      if (state.settings.geminiApiKey && state.settings.geminiApiKey.trim()) {
+        el.settingsTtsBadge.textContent = 'Gemini AI 女性ボイス有効';
+        el.settingsTtsBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-800 font-semibold';
+      } else {
+        el.settingsTtsBadge.textContent = 'iPhone標準 女性ボイス';
+        el.settingsTtsBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium';
+      }
+    }
+
+    async function connectFirebaseIfConfigured() {
+      if (fbUnsubscribe) {
+        fbUnsubscribe();
+        fbUnsubscribe = null;
+      }
+      fbDb = null;
+      fbUserId = null;
+      state.cloudConnected = false;
+      updateStatusIndicators();
+
+      const config = parseFirebaseConfig(state.settings.firebaseConfigRaw);
+      if (!config) return;
+
+      try {
+        el.cloudStatusLabel.textContent = 'Google Cloud へ接続中...';
+
+        if (!fbModules) {
+          const [appMod, authMod, fsMod] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
+            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')
+          ]);
+          fbModules = { ...appMod, ...authMod, ...fsMod };
+        }
+
+        const appName = 'quicknotes-cloud-' + config.projectId;
+        const existingApps = fbModules.getApps();
+        const app = existingApps.find((a) => a.name === appName) || fbModules.initializeApp(config, appName);
+        const auth = fbModules.getAuth(app);
+        fbDb = fbModules.getFirestore(app);
+
+        try {
+          if (!auth.currentUser) {
+            await fbModules.signInAnonymously(auth);
+          }
+          fbUserId = (state.settings.syncKey || '').trim() || auth.currentUser.uid;
+        } catch (authErr) {
+          if ((state.settings.syncKey || '').trim()) {
+            fbUserId = state.settings.syncKey.trim();
+          } else {
+            throw authErr;
+          }
+        }
+
+        const safeRoomId = fbUserId.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const notesCol = fbModules.collection(fbDb, 'quicknotes_users', safeRoomId, 'notes');
+
+        const localBackup = [...state.notes];
+
+        fbUnsubscribe = fbModules.onSnapshot(
+          notesCol,
+          async (snapshot) => {
+            const cloudNotes = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+            if (cloudNotes.length === 0 && localBackup.length > 0) {
+              for (const ln of localBackup) {
+                const ref = fbModules.doc(fbDb, 'quicknotes_users', safeRoomId, 'notes', ln.id);
+                await fbModules.setDoc(ref, ln, { merge: true });
+              }
+              return;
+            }
+
+            cloudNotes.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            state.notes = cloudNotes;
+            persistLocalNotes();
+
+            if (state.activeNoteId && document.activeElement !== el.textarea) {
+              const active = state.notes.find((n) => n.id === state.activeNoteId);
+              if (active) el.textarea.value = active.text || '';
+            }
+
+            state.cloudConnected = true;
+            updateStatusIndicators();
+            renderNotesList();
+          },
+          (err) => {
+            console.error('Firestore snapshot error:', err);
+            state.cloudConnected = false;
+            updateStatusIndicators();
+            showToast('クラウド同期エラー：Firestoreのルール設定をご確認ください');
+          }
+        );
+
+        state.cloudConnected = true;
+        updateStatusIndicators();
+      } catch (err) {
+        console.error('Firebase connect failed:', err);
+        state.cloudConnected = false;
+        updateStatusIndicators();
+        showToast('Google Cloud への接続に失敗しました。設定を確認してください');
+      }
+    }
+
+    async function saveNoteToCloud(note) {
+      if (!state.cloudConnected || !fbDb || !fbUserId || !fbModules) return;
+      const safeRoomId = fbUserId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const ref = fbModules.doc(fbDb, 'quicknotes_users', safeRoomId, 'notes', note.id);
+      await fbModules.setDoc(ref, note, { merge: true });
+    }
+
+    async function deleteNoteFromCloud(noteId) {
+      if (!state.cloudConnected || !fbDb || !fbUserId || !fbModules) return;
+      const safeRoomId = fbUserId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const ref = fbModules.doc(fbDb, 'quicknotes_users', safeRoomId, 'notes', noteId);
+      await fbModules.deleteDoc(ref);
+    }
+
+    // =========================================================================
+    // 6. UI 描画
+    // =========================================================================
+    function renderNotesList() {
+      const q = (state.searchQuery || '').trim().toLowerCase();
+      const filtered = q
+        ? state.notes.filter((n) => (n.text || '').toLowerCase().includes(q))
+        : state.notes;
+
+      el.notesCount.textContent = `${filtered.length}件のメモ`;
+
+      if (filtered.length === 0) {
+        el.notesList.innerHTML = `
+          <div class="py-12 px-6 text-center flex flex-col items-center justify-center space-y-4">
+            <p class="text-sm text-gray-400 leading-relaxed">
+              ${q ? '一致するメモが見つかりませんでした' : 'メモがまだありません。<br>ちょっとしたうんちくを書き留めましょう！'}
+            </p>
+            ${!q ? `<button id="btn-first-note" type="button" class="px-5 py-2.5 bg-yellow-500 hover:bg-yellow-600 text-white text-sm font-semibold rounded-full shadow-sm active:scale-95 transition">最初のメモを作成</button>` : ''}
+          </div>
+        `;
+        const firstBtn = document.getElementById('btn-first-note');
+        if (firstBtn) firstBtn.addEventListener('click', createNewNote);
+        return;
+      }
+
+      el.notesList.innerHTML = filtered
+        .map((note) => {
+          const { title, snippet } = getNotePreview(note.text);
+          const isActive = note.id === state.activeNoteId;
+          return `
+            <div data-note-id="${escapeHtml(note.id)}"
+              class="note-item p-3.5 rounded-2xl cursor-pointer transition active:scale-[0.99]
+                ${isActive ? 'bg-yellow-100/90 ring-1 ring-yellow-300/80' : 'bg-white hover:bg-white/80 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'}">
+              <h2 class="font-semibold text-[15px] text-gray-900 truncate mb-1">${escapeHtml(title)}</h2>
+              <div class="flex items-center text-xs text-gray-500 space-x-2">
+                <span class="whitespace-nowrap font-medium text-gray-400">${escapeHtml(formatTime(note.updatedAt))}</span>
+                <span class="truncate flex-1">${escapeHtml(snippet)}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      el.notesList.querySelectorAll('.note-item').forEach((node) => {
+        node.addEventListener('click', () => {
+          const id = node.getAttribute('data-note-id');
+          selectNote(id);
+        });
+      });
+    }
+
+    function renderEditorVisibility() {
+      const hasActive = Boolean(state.activeNoteId);
+
+      if (hasActive) {
+        el.listView.classList.add('hidden', 'md:flex');
+        el.editorView.classList.remove('hidden');
+        el.editorView.classList.add('flex');
+        el.editorEmpty.classList.add('hidden');
+        el.editorActive.classList.remove('hidden');
+      } else {
+        el.listView.classList.remove('hidden');
+        el.editorView.classList.add('hidden', 'md:flex');
+        el.editorEmpty.classList.remove('hidden');
+        el.editorActive.classList.add('hidden');
+      }
+    }
+
+    function renderVoiceMenu() {
+      const current = VOICE_PRESETS.find((v) => v.id === state.selectedVoiceId) || VOICE_PRESETS[0];
+      el.currentVoiceLabel.textContent = current.label;
+
+      el.voiceOptionsList.innerHTML = VOICE_PRESETS.map((v) => {
+        const selected = v.id === state.selectedVoiceId;
+        return `
+          <button type="button" data-voice-id="${v.id}"
+            class="voice-option w-full text-left px-3.5 py-2.5 flex items-center justify-between hover:bg-yellow-50/70 transition
+              ${selected ? 'bg-yellow-50 text-yellow-800' : 'text-gray-700'}">
+            <div>
+              <div class="text-sm font-semibold">${v.label}</div>
+              <div class="text-[11px] text-gray-400">${v.description}</div>
+            </div>
+            ${selected ? '<span class="text-yellow-500 font-bold text-base">✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+
+      el.voiceOptionsList.querySelectorAll('.voice-option').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedVoiceId = btn.getAttribute('data-voice-id');
+          el.voiceDropdown.classList.add('hidden');
+          renderVoiceMenu();
+          const v = VOICE_PRESETS.find((p) => p.id === state.selectedVoiceId);
+          showToast(`声のスタイルを「${v.label}」に変更しました`);
+        });
+      });
+    }
+
+    function setSaveStatusText(status) {
+      const label =
+        status === 'saving'
+          ? '自動保存中...'
+          : state.cloudConnected
+          ? 'Google Cloud に保存済み'
+          : '端末に保存済み';
+      el.saveStatus.textContent = label;
+      el.mobileSaveStatus.textContent = label;
+    }
+
+    // =========================================================================
+    // 7. メモ CRUD 操作
+    // =========================================================================
+    async function createNewNote() {
+      stopListening();
+      stopAudioPlayback();
+      el.voiceDropdown.classList.add('hidden');
+
+      const newNote = {
+        id: generateId(),
+        text: '',
+        updatedAt: Date.now()
+      };
+
+      state.notes.unshift(newNote);
+      state.activeNoteId = newNote.id;
+      persistLocalNotes();
+
+      el.textarea.value = '';
+      el.editorTimestamp.textContent = formatFullDate(newNote.updatedAt);
+      setSaveStatusText('saved');
+      renderNotesList();
+      renderEditorVisibility();
+
+      setTimeout(() => el.textarea.focus(), 120);
+
+      try {
+        await saveNoteToCloud(newNote);
+      } catch (e) {
+        console.error('Cloud create failed:', e);
+      }
+    }
+
+    function selectNote(noteId) {
+      const note = state.notes.find((n) => n.id === noteId);
+      if (!note) return;
+
+      stopListening();
+      stopAudioPlayback();
+      el.voiceDropdown.classList.add('hidden');
+
+      state.activeNoteId = note.id;
+      el.textarea.value = note.text || '';
+      el.editorTimestamp.textContent = formatFullDate(note.updatedAt);
+      setSaveStatusText('saved');
+      renderNotesList();
+      renderEditorVisibility();
+    }
+
+    function handleTextUpdate(newText) {
+      if (!state.activeNoteId) return;
+      const now = Date.now();
+      const idx = state.notes.findIndex((n) => n.id === state.activeNoteId);
+      if (idx === -1) return;
+
+      state.notes[idx] = { ...state.notes[idx], text: newText, updatedAt: now };
+      state.notes.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      el.editorTimestamp.textContent = formatFullDate(now);
+      setSaveStatusText('saving');
+      renderNotesList();
+
+      clearTimeout(saveTimeout);
+      const targetNote = { ...state.notes.find((n) => n.id === state.activeNoteId) };
+      saveTimeout = setTimeout(async () => {
+        persistLocalNotes();
+        try {
+          await saveNoteToCloud(targetNote);
+          setSaveStatusText('saved');
+        } catch (err) {
+          console.error('Auto-save cloud error:', err);
+          setSaveStatusText('saved');
+        }
+      }, 800);
+    }
+
+    async function deleteActiveNote() {
+      if (!state.activeNoteId) return;
+      const targetId = state.activeNoteId;
+      stopListening();
+      stopAudioPlayback();
+
+      state.notes = state.notes.filter((n) => n.id !== targetId);
+      state.activeNoteId = null;
+      persistLocalNotes();
+      renderNotesList();
+      renderEditorVisibility();
+      showToast('メモを削除しました');
+
+      try {
+        await deleteNoteFromCloud(targetId);
+      } catch (e) {
+        console.error('Cloud delete error:', e);
+      }
+    }
+
+    // ワンタップコピー（iPhone Safari 完全対応）
+    async function copyActiveNote() {
+      const text = el.textarea.value;
+      if (!text) {
+        showToast('コピーするテキストがありません');
+        return;
+      }
+
+      let ok = false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        } catch (_) {}
+      }
+      if (!ok) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+
+      if (ok) {
+        el.copyIconSlot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#CA8A04" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+        el.copyBtnLabel.textContent = '完了';
+        showToast('クリップボードにコピーしました');
+        setTimeout(() => {
+          el.copyIconSlot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+          el.copyBtnLabel.textContent = 'コピー';
+        }, 1800);
+      } else {
+        showToast('コピーに失敗しました');
+      }
+    }
+
+    // =========================================================================
+    // 8. リアルタイム音声入力（iPhone Safari / Chrome 対応）
+    // =========================================================================
+    function stopListening() {
+      if (recognition) {
+        try {
+          recognition.onend = null;
+          recognition.stop();
+        } catch (_) {}
+        recognition = null;
+      }
+      state.isListening = false;
+      el.listeningBanner.classList.add('hidden');
+      el.interimText.textContent = 'お話しください...';
+      el.btnVoiceInput.className = 'flex items-center space-x-1 px-2.5 py-2 rounded-full text-gray-600 hover:bg-gray-100 active:scale-95 transition';
+      el.voiceInputLabel.textContent = '音声入力';
+    }
+
+    function toggleVoiceInput() {
+      if (state.isListening) {
+        stopListening();
+        return;
+      }
+
+      stopAudioPlayback();
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast('このブラウザは音声入力に未対応です（Safari推奨）');
+        return;
+      }
+
+      try {
+        recognition = new SpeechRecognition();
+        recognition.lang = 'ja-JP';
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        recognition.onstart = () => {
+          state.isListening = true;
+          el.listeningBanner.classList.remove('hidden');
+          el.btnVoiceInput.className = 'flex items-center space-x-1 px-2.5 py-2 rounded-full text-red-600 bg-red-50 ring-2 ring-red-200 animate-pulse transition';
+          el.voiceInputLabel.textContent = '録音中';
+        };
+
+        recognition.onresult = (event) => {
+          let finalChunk = '';
+          let interimChunk = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const t = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              finalChunk += t;
+            } else {
+              interimChunk += t;
+            }
+          }
+          el.interimText.textContent = interimChunk || 'お話しください...';
+
+          if (finalChunk) {
+            const cur = el.textarea.value || '';
+            const sep = cur.length > 0 && !cur.endsWith('\n') && !cur.endsWith(' ') ? '\n' : '';
+            const updated = cur + sep + finalChunk;
+            el.textarea.value = updated;
+            handleTextUpdate(updated);
+          }
+        };
+
+        recognition.onerror = (event) => {
+          if (event.error === 'not-allowed') {
+            showToast('マイクの使用を許可してください');
+          } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+            showToast('音声入力でエラーが発生しました');
+          }
+          stopListening();
+        };
+
+        recognition.onend = () => {
+          stopListening();
+        };
+
+        recognition.start();
+      } catch (e) {
+        console.error('Speech start error:', e);
+        showToast('音声入力を開始できませんでした');
+        stopListening();
+      }
+    }
+
+    // =========================================================================
+    // 9. 女性のオリジナル声での読み上げ（Gemini AI TTS + iPhone標準フォールバック）
+    // =========================================================================
+    function base64ToArrayBuffer(base64) {
+      const bin = window.atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    function pcmToWavBlob(pcm16, sampleRate) {
+      const dataSize = pcm16.byteLength;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+      const writeStr = (off, s) => {
+        for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+      new Int16Array(buffer, 44).set(pcm16);
+      return new Blob([buffer], { type: 'audio/wav' });
+    }
+
+    function updateTtsButtonUI() {
+      if (state.isGeneratingAudio) {
+        el.btnTtsPlay.className = 'flex items-center space-x-1 px-2.5 py-1.5 rounded-full text-yellow-700 bg-yellow-50 cursor-wait transition';
+        el.ttsIconSlot.innerHTML = `<svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>`;
+        el.ttsBtnLabel.textContent = '生成中';
+      } else if (state.isPlayingAudio) {
+        el.btnTtsPlay.className = 'flex items-center space-x-1 px-2.5 py-1.5 rounded-full bg-yellow-500 text-white shadow-sm transition';
+        el.ttsIconSlot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>`;
+        el.ttsBtnLabel.textContent = '停止';
+      } else {
+        el.btnTtsPlay.className = 'flex items-center space-x-1 px-2.5 py-1.5 rounded-full text-gray-700 hover:bg-white active:scale-95 transition';
+        el.ttsIconSlot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
+        el.ttsBtnLabel.textContent = '読み上げ';
+      }
+    }
+
+    function stopAudioPlayback() {
+      el.audioPlayer.pause();
+      el.audioPlayer.currentTime = 0;
+      if (currentAudioBlobUrl) {
+        URL.revokeObjectURL(currentAudioBlobUrl);
+        currentAudioBlobUrl = null;
+      }
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+      state.isPlayingAudio = false;
+      state.isGeneratingAudio = false;
+      el.playingBanner.classList.add('hidden');
+      updateTtsButtonUI();
+    }
+
+    function playWithNativeFemaleVoice(text, preset) {
+      if (!('speechSynthesis' in window)) {
+        showToast('音声読み上げに対応していません');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'ja-JP';
+      utter.rate = preset.nativeRate;
+      utter.pitch = preset.nativePitch;
+
+      const voices = window.speechSynthesis.getVoices() || [];
+      const jaVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('ja'));
+      const preferredFemale =
+        jaVoices.find((v) => /kyoko|o-ren|nanami|haruka|sayaka|ayumi|female/i.test(v.name)) ||
+        jaVoices[0];
+      if (preferredFemale) utter.voice = preferredFemale;
+
+      utter.onstart = () => {
+        state.isPlayingAudio = true;
+        el.playingBannerText.textContent = `女性の声（${preset.label}・端末音声）で読み上げ中...`;
+        el.playingBanner.classList.remove('hidden');
+        updateTtsButtonUI();
+      };
+      utter.onend = () => stopAudioPlayback();
+      utter.onerror = () => stopAudioPlayback();
+
+      window.speechSynthesis.speak(utter);
+    }
+
+    async function toggleSpeechPlayback() {
+      if (state.isPlayingAudio) {
+        stopAudioPlayback();
+        return;
+      }
+      if (state.isGeneratingAudio) return;
+
+      const textToRead = (el.textarea.value || '').trim();
+      if (!textToRead) {
+        showToast('読み上げるメモを入力してください');
+        return;
+      }
+
+      stopListening();
+      el.voiceDropdown.classList.add('hidden');
+
+      const preset = VOICE_PRESETS.find((v) => v.id === state.selectedVoiceId) || VOICE_PRESETS[0];
+      const apiKey = (state.settings.geminiApiKey || '').trim();
+
+      if (!apiKey) {
+        playWithNativeFemaleVoice(textToRead, preset);
+        return;
+      }
+
+      // iOS Safari 対策：タップイベント内で同期的に Audio 要素をアンロック
+      try {
+        el.audioPlayer.src = SILENT_WAV_DATA_URI;
+        el.audioPlayer.play().catch(() => {});
+      } catch (_) {}
+
+      state.isGeneratingAudio = true;
+      updateTtsButtonUI();
+
+      try {
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const payload = {
+          contents: [{ parts: [{ text: `${preset.promptPrefix}${textToRead}` }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: preset.id }
+              }
+            }
+          }
+        };
+
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) throw new Error(`API HTTP ${res.status}`);
+        const data = await res.json();
+        const part = data?.candidates?.[0]?.content?.parts?.[0];
+        const audioBase64 = part?.inlineData?.data;
+        const mimeType = part?.inlineData?.mimeType || 'audio/L16;rate=24000';
+
+        if (!audioBase64) throw new Error('音声データが空です');
+
+        const rateMatch = mimeType.match(/rate=(\d+)/);
+        const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+        const pcm16 = new Int16Array(base64ToArrayBuffer(audioBase64));
+        const wavBlob = pcmToWavBlob(pcm16, sampleRate);
+
+        if (currentAudioBlobUrl) URL.revokeObjectURL(currentAudioBlobUrl);
+        currentAudioBlobUrl = URL.createObjectURL(wavBlob);
+
+        el.audioPlayer.src = currentAudioBlobUrl;
+        el.audioPlayer.onended = () => stopAudioPlayback();
+        el.audioPlayer.onerror = () => {
+          showToast('音声再生中にエラーが発生しました');
+          stopAudioPlayback();
+        };
+
+        state.isGeneratingAudio = false;
+        await el.audioPlayer.play();
+        state.isPlayingAudio = true;
+        el.playingBannerText.textContent = `Gemini 女性の声（${preset.label}）で読み上げ中...`;
+        el.playingBanner.classList.remove('hidden');
+        updateTtsButtonUI();
+      } catch (err) {
+        console.error('Gemini TTS failed, fallback to native voice:', err);
+        state.isGeneratingAudio = false;
+        updateTtsButtonUI();
+        showToast('AI音声の生成に失敗したため、端末の女性声で再生します');
+        playWithNativeFemaleVoice(textToRead, preset);
+      }
+    }
+
+    // =========================================================================
+    // 10. 設定モーダル操作
+    // =========================================================================
+    function openSettingsModal() {
+      el.inputFirebaseConfig.value = state.settings.firebaseConfigRaw || '';
+      el.inputSyncKey.value = state.settings.syncKey || '';
+      el.inputGeminiKey.value = state.settings.geminiApiKey || '';
+      updateStatusIndicators();
+      el.settingsModal.classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      el.settingsModal.classList.add('hidden');
+    }
+
+    async function saveSettings() {
+      const rawFb = el.inputFirebaseConfig.value.trim();
+      if (rawFb && !parseFirebaseConfig(rawFb)) {
+        showToast('Firebase設定の形式が正しくありません');
+        return;
+      }
+
+      state.settings = {
+        firebaseConfigRaw: rawFb,
+        syncKey: el.inputSyncKey.value.trim(),
+        geminiApiKey: el.inputGeminiKey.value.trim()
+      };
+
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(state.settings));
+      updateStatusIndicators();
+      closeSettingsModal();
+      showToast('設定を保存しました');
+
+      await connectFirebaseIfConfigured();
+    }
+
+    async function clearSettings() {
+      state.settings = { firebaseConfigRaw: '', syncKey: '', geminiApiKey: '' };
+      localStorage.removeItem(STORAGE_KEYS.SETTINGS);
+      el.inputFirebaseConfig.value = '';
+      el.inputSyncKey.value = '';
+      el.inputGeminiKey.value = '';
+      await connectFirebaseIfConfigured();
+      updateStatusIndicators();
+      showToast('外部連携設定をリセットしました');
+    }
+
+    // =========================================================================
+    // 11. イベントリスナー登録 & 初期化
+    // =========================================================================
+    el.btnNewHeader.addEventListener('click', createNewNote);
+    el.btnNewFooter.addEventListener('click', createNewNote);
+    el.btnNewEmpty.addEventListener('click', createNewNote);
+
+    el.btnBackList.addEventListener('click', () => {
+      stopListening();
+      stopAudioPlayback();
+      el.voiceDropdown.classList.add('hidden');
+      state.activeNoteId = null;
+      renderNotesList();
+      renderEditorVisibility();
+    });
+
+    el.searchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderNotesList();
+    });
+
+    el.textarea.addEventListener('input', (e) => {
+      handleTextUpdate(e.target.value);
+    });
+
+    el.textarea.addEventListener('click', () => {
+      el.voiceDropdown.classList.add('hidden');
+    });
+
+    el.btnCopy.addEventListener('click', copyActiveNote);
+    el.btnDelete.addEventListener('click', deleteActiveNote);
+
+    el.btnVoiceInput.addEventListener('click', toggleVoiceInput);
+    el.btnStopListening.addEventListener('click', stopListening);
+
+    el.btnTtsPlay.addEventListener('click', toggleSpeechPlayback);
+    el.btnStopPlaying.addEventListener('click', stopAudioPlayback);
+    el.btnVoiceMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      el.voiceDropdown.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!el.voiceDropdown.contains(e.target) && !el.btnVoiceMenu.contains(e.target)) {
+        el.voiceDropdown.classList.add('hidden');
+      }
+    });
+
+    el.btnOpenSettings.addEventListener('click', openSettingsModal);
+    el.btnCloseSettings.addEventListener('click', closeSettingsModal);
+    el.settingsModal.addEventListener('click', (e) => {
+      if (e.target === el.settingsModal) closeSettingsModal();
+    });
+    el.btnSaveSettings.addEventListener('click', saveSettings);
+    el.btnClearSettings.addEventListener('click', clearSettings);
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
+
+    // 起動処理
+    loadLocalData();
+    renderVoiceMenu();
+    renderNotesList();
+    renderEditorVisibility();
+    updateStatusIndicators();
+    connectFirebaseIfConfigured();
+  </script>
+</body>
+</html>
